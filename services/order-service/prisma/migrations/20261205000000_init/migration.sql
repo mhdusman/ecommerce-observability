@@ -9,3 +9,4 @@ CREATE INDEX "orders_status_idx" ON "orders"("status");
 CREATE INDEX "order_items_order_id_idx" ON "order_items"("order_id");
 CREATE INDEX "outbox_events_published_at_created_at_idx" ON "outbox_events"("published_at","created_at");
 ALTER TABLE "order_items" ADD CONSTRAINT "order_items_order_id_fkey" FOREIGN KEY ("order_id") REFERENCES "orders"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+

@@ -1,0 +1,94 @@
+# Development-only overrides. Use together with docker-compose.yml.
+# Source changes are bind-mounted; Node.js restarts automatically without rebuilding.
+services:
+  product-service:
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./services/product-service:/app
+      - product_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  order-service:
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./services/order-service:/app
+      - order_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  payment-service:
+    environment:
+      NODE_ENV: development
+      PAYMENT_PROVIDER: mock
+    volumes:
+      - ./services/payment-service:/app
+      - payment_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  inventory-service:
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./services/inventory-service:/app
+      - inventory_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  notification-service:
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./services/notification-service:/app
+      - notification_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  realtime-service:
+    environment:
+      NODE_ENV: development
+      CORS_ORIGIN: http://localhost:5173
+    volumes:
+      - ./services/realtime-service:/app
+      - realtime_node_modules:/app/node_modules
+    ports: ["127.0.0.1:3007:3000"]
+    command: ["node", "--watch", "src/server.js"]
+
+  api-gateway:
+    environment:
+      NODE_ENV: development
+    volumes:
+      - ./services/api-gateway:/app
+      - gateway_node_modules:/app/node_modules
+    command: ["node", "--watch", "src/server.js"]
+
+  frontend:
+    build:
+      context: ./frontend/ecommerce-ui
+      target: build
+    command: ["npm", "run", "dev", "--", "--host", "0.0.0.0", "--port", "5173"]
+    volumes:
+      - ./frontend/ecommerce-ui:/app
+      - frontend_node_modules:/app/node_modules
+    ports:
+      - "5173:5173"
+
+  # Nginx serves the production-built frontend. In development, access Vite directly.
+  nginx:
+    profiles: ["production"]
+
+  postgres:
+    ports: ["127.0.0.1:5433:5432"]
+  redis:
+    ports: ["127.0.0.1:6379:6379"]
+  rabbitmq:
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+
+volumes:
+  product_node_modules:
+  order_node_modules:
+  payment_node_modules:
+  inventory_node_modules:
+  notification_node_modules:
+  realtime_node_modules:
+  gateway_node_modules:
+  frontend_node_modules:
+
