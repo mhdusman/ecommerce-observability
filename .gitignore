@@ -1,0 +1,261 @@
+
+# ======================================
+# ENVIRONMENT VARIABLES AND SECRETS
+# ======================================
+
+.env
+.env.*
+!.env.example
+!.env.sample
+
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*.cer
+*.jks
+*.keystore
+
+secrets/
+secret/
+credentials/
+private/
+certificates/
+
+# Cloud credentials
+.aws/
+.gcloud/
+.azure/
+
+# ======================================
+# NODE.JS
+# ======================================
+
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+.npm/
+.pnpm-store/
+
+# ======================================
+# FRONTEND BUILD FILES
+# ======================================
+
+dist/
+build/
+.next/
+.nuxt/
+.output/
+coverage/
+
+# ======================================
+# PYTHON
+# ======================================
+
+__pycache__/
+*.py[cod]
+*.pyo
+
+.venv/
+venv/
+env/
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# ======================================
+# IDE AND EDITORS
+# ======================================
+
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ======================================
+# OPERATING SYSTEM
+# ======================================
+
+.DS_Store
+.AppleDouble
+Thumbs.db
+
+# ======================================
+# LOGS
+# ======================================
+
+*.log
+logs/
+log/
+
+# ======================================
+# DATABASE AND BACKUPS
+# ======================================
+
+*.sql.gz
+*.dump
+*.backup
+*.bak
+*.sqlite
+*.sqlite3
+
+# ======================================
+# DOCKER AND TEMPORARY FILES
+# ======================================
+
+docker-data/
+volumes/
+tmp/
+temp/
+
+# ======================================
+# AI AND MODEL FILES
+# ======================================
+
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.onnx
+
+# ======================================
+# TEST AND GENERATED REPORTS
+# ======================================
+
+test-results/
+playwright-report/
+.nyc_output/
+```
+
+**Important security note:** This is a protective template, not a guarantee that all secrets are excluded. Review files before committing. If a secret has already been committed, `.gitignore` does not remove it from Git history; revoke or rotate that credential.
+
+Also, keep `.env.example` files containing placeholder values so other developers can configure the application.
+
+## 5. Do you still need the rsync command?
+
+**Yes, if you already have the completed version in a separate folder and want to import its code into a newly created worktree.**
+
+But you don't need rsync every time you create a worktree.
+
+Consider this example:
+
+```text
+ExistingProjects/
+├── Version-1.1/
+├── Version-1.2/
+└── Version-2.1/
+```
+
+And your new Git worktrees:
+
+```text
+EcommerceObservability/
+├── Git-Repository/
+├── Phase-1/
+│   ├── Version-1.1/
+│   └── Version-1.2/
+└── Phase-2/
+    └── Version-2.1/
+```
+
+You can import existing Version-1.2 into its worktree using rsync.
+
+For example, first preview the operation:
+
+```bash
+rsync -av --dry-run \
+  --exclude='.git' \
+  --exclude='node_modules' \
+  --exclude='dist' \
+  --exclude='build' \
+  --exclude='.env' \
+  --exclude='.env.*' \
+  ../ExistingProjects/Version-1.2/ \
+  ../EcommerceObservability/Phase-1/Version-1.2/
+```
+
+If the preview is correct, remove `--dry-run` and execute it.
+
+Notice the direction:
+
+```text
+SOURCE                         DESTINATION
+
+ExistingProjects/Version-1.2/
+                 |
+                 v
+EcommerceObservability/Phase-1/Version-1.2/
+```
+
+The original folder is not modified by rsync.
+
+**Important:** `.gitignore` and rsync exclusions serve different purposes:
+
+| Mechanism | Purpose |
+|---|---|
+| `.gitignore` | Prevent untracked files from being added to Git |
+| `rsync --exclude` | Prevent selected files from being copied |
+| Git Worktree | Create a working directory for a branch |
+
+If your original folder contains a `.git` directory, exclude it when importing.
+
+## 6. How to verify everything
+
+From your primary repository:
+
+```bash
+git worktree list
+```
+
+Expected structure:
+
+```text
+Git-Repository             [main]
+Phase-1/Version-1.1        [phase/1.1]
+Phase-1/Version-1.2        [phase/1.2]
+Phase-2/Version-2.1        [phase/2.1]
+Phase-2/Version-2.2        [phase/2.2]
+Phase-3/Version-3.1        [phase/3.1]
+Phase-3/Version-3.2        [phase/3.2]
+Phase-3/Version-3.3        [phase/3.3]
+```
+
+Check the branches:
+
+```bash
+git branch -a
+```
+
+Check ignored files:
+
+```bash
+git status --ignored
+```
+
+Check the history:
+
+```bash
+git log --oneline --graph --all
+```
+
+---
+
+## 7. My final recommendation for your project
+
+Use this architecture:
+
+- One GitHub repository.
+- One `.gitignore` committed to the repository.
+- One branch for every project version.
+- One worktree folder for every version.
+- Sequential branch ancestry.
+- Pull Requests to merge completed versions into `main`.
+- Keep original ZIPs and folders as backups until migration is verified.
+
+<badge color="success">Recommended architecture</badge> One repository, multiple phases, multiple versions, multiple worktrees.
+
+**One final consideration:** I recommend doing the initial migration in a controlled sequence, starting with Phase 1 Version 1.1, then 1.2, then Phase 2 Version 2.1. This will preserve the correct history and make it much easier to migrate your existing completed project ZIPs without losing code.
