@@ -41,7 +41,9 @@ services:
       retries: 10
 
   product-migration:
-    build: ./services/product-service
+    build:
+      context: ./services/product-service
+      target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
       DATABASE_URL: postgresql://product_user:product_password@postgres:5432/products_db?schema=public
@@ -49,7 +51,9 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"
   order-migration:
-    build: ./services/order-service
+    build:
+      context: ./services/order-service
+      target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
       DATABASE_URL: postgresql://order_user:order_password@postgres:5432/orders_db?schema=public
@@ -57,7 +61,9 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"
   payment-migration:
-    build: ./services/payment-service
+    build:
+      context: ./services/payment-service
+      target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
       DATABASE_URL: postgresql://payment_user:payment_password@postgres:5432/payments_db?schema=public
@@ -65,7 +71,9 @@ services:
       postgres: { condition: service_healthy }
     restart: "no"
   inventory-migration:
-    build: ./services/inventory-service
+    build:
+      context: ./services/inventory-service
+      target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
       DATABASE_URL: postgresql://inventory_user:inventory_password@postgres:5432/inventory_db?schema=public
@@ -74,7 +82,9 @@ services:
     restart: "no"
 
   product-service:
-    build: ./services/product-service
+    build:
+      context: ./services/product-service
+      target: runtime
     environment:
       SERVICE_NAME: product-service
       DATABASE_URL: postgresql://product_user:product_password@postgres:5432/products_db?schema=public
@@ -86,7 +96,9 @@ services:
     restart: unless-stopped
 
   order-service:
-    build: ./services/order-service
+    build:
+      context: ./services/order-service
+      target: runtime
     environment:
       SERVICE_NAME: order-service
       DATABASE_URL: postgresql://order_user:order_password@postgres:5432/orders_db?schema=public
@@ -101,7 +113,9 @@ services:
     restart: unless-stopped
 
   payment-service:
-    build: ./services/payment-service
+    build:
+      context: ./services/payment-service
+      target: runtime
     environment:
       SERVICE_NAME: payment-service
       DATABASE_URL: postgresql://payment_user:payment_password@postgres:5432/payments_db?schema=public
@@ -113,7 +127,9 @@ services:
     restart: unless-stopped
 
   inventory-service:
-    build: ./services/inventory-service
+    build:
+      context: ./services/inventory-service
+      target: runtime
     environment:
       SERVICE_NAME: inventory-service
       DATABASE_URL: postgresql://inventory_user:inventory_password@postgres:5432/inventory_db?schema=public
@@ -125,7 +141,9 @@ services:
     restart: unless-stopped
 
   notification-service:
-    build: ./services/notification-service
+    build:
+      context: ./services/notification-service
+      target: runtime
     environment:
       SERVICE_NAME: notification-service
       RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
@@ -134,7 +152,9 @@ services:
     restart: unless-stopped
 
   realtime-service:
-    build: ./services/realtime-service
+    build:
+      context: ./services/realtime-service
+      target: runtime
     environment:
       SERVICE_NAME: realtime-service
       REDIS_URL: redis://redis:6379
@@ -144,7 +164,9 @@ services:
     restart: unless-stopped
 
   api-gateway:
-    build: ./services/api-gateway
+    build:
+      context: ./services/api-gateway
+      target: runtime
     environment:
       PRODUCT_URL: http://product-service:3000
       ORDER_URL: http://order-service:3000
