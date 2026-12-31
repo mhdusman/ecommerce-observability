@@ -1,9 +1,12 @@
 require("./telemetry");
-const { createApp, logger } = require("./common");
+const { createApp, logger, authenticate, authorize, apiLimiter } = require("./common");
 const prisma = require("./db");
 const Redis = require("ioredis");
 const { randomUUID } = require("crypto");
 const app = createApp();
+app.use(apiLimiter);
+app.use('/products', authenticate, authorize('customer','admin'));
+app.use('/internal/products', authenticate, authorize('admin'));
 const redis = new Redis(process.env.REDIS_URL || "redis://redis:6379", {
   lazyConnect: true,
   maxRetriesPerRequest: 1,
@@ -66,11 +69,14 @@ app.use((err, _req, res, _next) => {
   logger.error({ err }, "request failed");
   res.status(500).json({ error: "Internal server error" });
 });
+let httpServer;
 seed()
   .then(() =>
-    app.listen(3000, () => logger.info("product-service listening on 3000")),
+    httpServer = app.listen(3000, () => logger.info("product-service listening on 3000")),
   )
   .catch((err) => {
     logger.error({ err }, "startup failed");
     process.exit(1);
   });
+
+process.on('SIGTERM', async () => { if (httpServer) await new Promise(resolve => httpServer.close(resolve)); await redis.quit().catch(() => {}); await prisma.$disconnect(); await shutdownTelemetry(); process.exit(0); });

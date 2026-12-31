@@ -7,9 +7,11 @@ datasource db {
 }
 
 enum PaymentStatus {
+  PENDING
   AUTHORIZED
   CAPTURED
   VOIDED
+  REFUNDED
   FAILED
 }
 model Payment {
@@ -28,3 +30,17 @@ model ProcessedEvent {
   @@map("processed_events")
 }
 
+
+model OutboxEvent {
+  id          String    @id @db.Uuid
+  aggregateId String    @map("aggregate_id") @db.Uuid
+  eventType   String    @map("event_type")
+  payload     Json
+  attempts    Int       @default(0)
+  nextAttemptAt DateTime @default(now()) @map("next_attempt_at")
+  lastError   String?   @map("last_error")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  publishedAt DateTime? @map("published_at")
+  @@index([publishedAt, createdAt])
+  @@map("outbox_events")
+}

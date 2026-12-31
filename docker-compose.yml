@@ -1,16 +1,24 @@
-name: ecommerce-observability
+name: ecommerce-observability-hot-reload-hardened
+secrets:
+  jwt_secret:
+    file: ./secrets/jwt_secret.txt
+  stripe_secret_key:
+    file: ./secrets/stripe_secret_key.txt
 services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_USER: ${POSTGRES_USER:-postgres}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me-local}
-    ports: ["5432:5432"]
+      POSTGRES_USER: ${POSTGRES_USER:?Run scripts/setup-local.sh or set POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}
+      INVENTORY_DB_PASSWORD: ${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}
     volumes:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:-postgres}"]
+      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:?Run scripts/setup-local.sh or set POSTGRES_USER}"]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -19,7 +27,6 @@ services:
   redis:
     image: redis:7-alpine
     command: ["redis-server","--appendonly","yes"]
-    ports: ["6379:6379"]
     volumes: [redis_data:/data]
     healthcheck:
       test: ["CMD","redis-cli","ping"]
@@ -30,9 +37,8 @@ services:
   rabbitmq:
     image: rabbitmq:3-management
     environment:
-      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-guest}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-guest}
-    ports: ["5672:5672","15672:15672"]
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:?Set RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     volumes: [rabbitmq_data:/var/lib/rabbitmq]
     healthcheck:
       test: ["CMD","rabbitmq-diagnostics","-q","ping"]
@@ -41,139 +47,189 @@ services:
       retries: 10
 
   product-migration:
+    image: ecommerce-observability/product-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/product-service
       target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
-      DATABASE_URL: postgresql://product_user:product_password@postgres:5432/products_db?schema=public
+      DATABASE_URL: postgresql://product_user:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD}@postgres:5432/products_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
   order-migration:
+    image: ecommerce-observability/order-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/order-service
       target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
-      DATABASE_URL: postgresql://order_user:order_password@postgres:5432/orders_db?schema=public
+      DATABASE_URL: postgresql://order_user:${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}@postgres:5432/orders_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
   payment-migration:
+    image: ecommerce-observability/payment-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/payment-service
       target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
-      DATABASE_URL: postgresql://payment_user:payment_password@postgres:5432/payments_db?schema=public
+      DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}@postgres:5432/payments_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
   inventory-migration:
+    image: ecommerce-observability/inventory-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/inventory-service
       target: migration
     command: ["npx","prisma","migrate","deploy"]
     environment:
-      DATABASE_URL: postgresql://inventory_user:inventory_password@postgres:5432/inventory_db?schema=public
+      DATABASE_URL: postgresql://inventory_user:${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}@postgres:5432/inventory_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
     restart: "no"
 
   product-service:
+    image: ecommerce-observability/product-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/product-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: product-service
-      DATABASE_URL: postgresql://product_user:product_password@postgres:5432/products_db?schema=public
+      DATABASE_URL: postgresql://product_user:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD}@postgres:5432/products_db?schema=public
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       product-migration: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   order-service:
+    image: ecommerce-observability/order-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/order-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: order-service
-      DATABASE_URL: postgresql://order_user:order_password@postgres:5432/orders_db?schema=public
+      DATABASE_URL: postgresql://order_user:${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}@postgres:5432/orders_db?schema=public
       PRODUCT_SERVICE_URL: http://product-service:3000
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       order-migration: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
       product-service: { condition: service_started }
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   payment-service:
+    image: ecommerce-observability/payment-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/payment-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: payment-service
-      DATABASE_URL: postgresql://payment_user:payment_password@postgres:5432/payments_db?schema=public
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
+      PAYMENT_PROVIDER: ${PAYMENT_PROVIDER:-stripe}
+      STRIPE_SECRET_KEY_FILE: /run/secrets/stripe_secret_key
+      DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}@postgres:5432/payments_db?schema=public
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       payment-migration: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
+    secrets: [jwt_secret, stripe_secret_key]
     restart: unless-stopped
 
   inventory-service:
+    image: ecommerce-observability/inventory-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/inventory-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: inventory-service
-      DATABASE_URL: postgresql://inventory_user:inventory_password@postgres:5432/inventory_db?schema=public
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
+      DATABASE_URL: postgresql://inventory_user:${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}@postgres:5432/inventory_db?schema=public
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on:
       inventory-migration: { condition: service_completed_successfully }
       rabbitmq: { condition: service_healthy }
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   notification-service:
+    image: ecommerce-observability/notification-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/notification-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: notification-service
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-guest}:${RABBITMQ_PASSWORD:-guest}@rabbitmq:5672
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:?Set RABBITMQ_USER}:${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}@rabbitmq:5672
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on: [rabbitmq]
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   realtime-service:
+    image: ecommerce-observability/realtime-service:${IMAGE_TAG:-dev}
     build:
       context: ./services/realtime-service
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
       SERVICE_NAME: realtime-service
+      CORS_ORIGIN: ${PUBLIC_ORIGIN:-http://localhost}
       REDIS_URL: redis://redis:6379
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
     depends_on: [redis]
-    ports: ["3007:3000"]
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   api-gateway:
+    image: ecommerce-observability/api-gateway:${IMAGE_TAG:-dev}
     build:
       context: ./services/api-gateway
       target: runtime
     environment:
+      JWT_SECRET_FILE: /run/secrets/jwt_secret
+      JWT_ISSUER: ecommerce-platform
+      JWT_AUDIENCE: ecommerce-api
+      RATE_LIMIT_MAX: 120
+      SERVICE_NAME: api-gateway
       PRODUCT_URL: http://product-service:3000
       ORDER_URL: http://order-service:3000
     depends_on: [product-service, order-service]
+    secrets: [jwt_secret]
     restart: unless-stopped
 
   frontend:
+    image: ecommerce-observability/frontend:${IMAGE_TAG:-dev}
     build: ./frontend/ecommerce-ui
     restart: unless-stopped
 
@@ -189,27 +245,27 @@ services:
     image: prom/prometheus:v2.55.1
     volumes:
       - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports: ["9090:9090"]
-    depends_on: [product-service, order-service, payment-service, inventory-service]
+    ports: ["127.0.0.1:9090:9090"]
+    depends_on: [api-gateway, product-service, order-service, payment-service, inventory-service, notification-service, realtime-service]
     restart: unless-stopped
 
   grafana:
     image: grafana/grafana:11.4.0
     environment:
-      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
-      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change-me}
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
       GF_AUTH_ANONYMOUS_ENABLED: "false"
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports: ["3000:3000"]
+    ports: ["127.0.0.1:3000:3000"]
     depends_on: [prometheus, loki, jaeger]
     restart: unless-stopped
 
   loki:
     image: grafana/loki:3.3.2
     command: ["-config.file=/etc/loki/local-config.yaml"]
-    ports: ["3100:3100"]
+    ports: ["127.0.0.1:3100:3100"]
     volumes: [loki_data:/loki]
     restart: unless-stopped
 
@@ -233,7 +289,7 @@ services:
 
   jaeger:
     image: jaegertracing/all-in-one:1.64.0
-    ports: ["16686:16686"]
+    ports: ["127.0.0.1:16686:16686"]
     environment:
       COLLECTOR_OTLP_ENABLED: "true"
     restart: unless-stopped
