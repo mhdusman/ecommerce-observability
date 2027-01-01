@@ -1,7 +1,9 @@
+# syntax=docker/dockerfile:1.7
 # Build the generated Prisma Client in an isolated stage.
 FROM node:22-alpine AS prisma-client
 WORKDIR /app
-RUN apk add --no-cache openssl \
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    apk add --no-cache openssl \
  && npm init -y \
  && npm install --no-save --no-audit --no-fund prisma@6.2.0 @prisma/client@6.2.0
 COPY prisma ./prisma
@@ -12,7 +14,9 @@ FROM node:22-alpine AS production-deps
 WORKDIR /app
 RUN apk add --no-cache openssl
 COPY package*.json ./
-RUN if [ -f package-lock.json ]; then npm ci --omit=dev --no-audit --no-fund; else npm install --omit=dev --no-audit --no-fund; fi
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    if [ -f package-lock.json ]; then npm ci --omit=dev --no-audit --no-fund; \
+    else npm install --omit=dev --no-audit --no-fund --prefer-offline; fi
 
 # Small production API image.
 FROM node:22-alpine AS runtime
@@ -29,7 +33,8 @@ CMD ["node", "src/server.js"]
 # Migration-only image: Prisma CLI and migration files, not the API's full dependencies.
 FROM node:22-alpine AS migration
 WORKDIR /app
-RUN apk add --no-cache openssl \
+RUN --mount=type=cache,target=/root/.npm,sharing=locked \
+    apk add --no-cache openssl \
  && npm init -y \
  && npm install --no-save --no-audit --no-fund prisma@6.2.0
 COPY prisma ./prisma

@@ -1,9 +1,22 @@
+# Dependency trees are installed inside Docker images/volumes.
 **/node_modules
+**/.pnpm-store
+**/npm-cache
+
+# Version control and local OS/editor files.
 **/.git
 **/.DS_Store
+**/.idea
+**/.vscode
+
+# Generated output and test artifacts.
 **/coverage
+**/.nyc_output
 **/dist
+**/build
+**/*.log
+
+# Never send local secrets to the build context.
 .env
 .env.*
 !.env.example
-.git
