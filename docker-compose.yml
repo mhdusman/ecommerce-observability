@@ -1,4 +1,4 @@
-name: ecommerce-observability-hot-reload-hardened
+name: ecommerce-observability-hot-reload-hardened-optimized
 secrets:
   jwt_secret:
     file: ./secrets/jwt_secret.txt
@@ -18,7 +18,11 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./infrastructure/postgres/init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL","pg_isready -U ${POSTGRES_USER:?Run scripts/setup-local.sh or set POSTGRES_USER}"]
+      test:
+        [
+          'CMD-SHELL',
+          'pg_isready -U ${POSTGRES_USER:?Run scripts/setup-local.sh or set POSTGRES_USER}',
+        ]
       interval: 5s
       timeout: 5s
       retries: 20
@@ -26,10 +30,10 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server","--appendonly","yes"]
+    command: ['redis-server', '--appendonly', 'yes']
     volumes: [redis_data:/data]
     healthcheck:
-      test: ["CMD","redis-cli","ping"]
+      test: ['CMD', 'redis-cli', 'ping']
       interval: 5s
       timeout: 3s
       retries: 10
@@ -41,7 +45,7 @@ services:
       RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Set RABBITMQ_PASSWORD}
     volumes: [rabbitmq_data:/var/lib/rabbitmq]
     healthcheck:
-      test: ["CMD","rabbitmq-diagnostics","-q","ping"]
+      test: ['CMD', 'rabbitmq-diagnostics', '-q', 'ping']
       interval: 10s
       timeout: 5s
       retries: 10
@@ -51,45 +55,45 @@ services:
     build:
       context: ./services/product-service
       target: migration
-    command: ["npx","prisma","migrate","deploy"]
+    command: ['npx', 'prisma', 'migrate', 'deploy']
     environment:
       DATABASE_URL: postgresql://product_user:${PRODUCT_DB_PASSWORD:?Set PRODUCT_DB_PASSWORD}@postgres:5432/products_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
-    restart: "no"
+    restart: 'no'
   order-migration:
     image: ecommerce-observability/order-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/order-service
       target: migration
-    command: ["npx","prisma","migrate","deploy"]
+    command: ['npx', 'prisma', 'migrate', 'deploy']
     environment:
       DATABASE_URL: postgresql://order_user:${ORDER_DB_PASSWORD:?Set ORDER_DB_PASSWORD}@postgres:5432/orders_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
-    restart: "no"
+    restart: 'no'
   payment-migration:
     image: ecommerce-observability/payment-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/payment-service
       target: migration
-    command: ["npx","prisma","migrate","deploy"]
+    command: ['npx', 'prisma', 'migrate', 'deploy']
     environment:
       DATABASE_URL: postgresql://payment_user:${PAYMENT_DB_PASSWORD:?Set PAYMENT_DB_PASSWORD}@postgres:5432/payments_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
-    restart: "no"
+    restart: 'no'
   inventory-migration:
     image: ecommerce-observability/inventory-migration:${IMAGE_TAG:-dev}
     build:
       context: ./services/inventory-service
       target: migration
-    command: ["npx","prisma","migrate","deploy"]
+    command: ['npx', 'prisma', 'migrate', 'deploy']
     environment:
       DATABASE_URL: postgresql://inventory_user:${INVENTORY_DB_PASSWORD:?Set INVENTORY_DB_PASSWORD}@postgres:5432/inventory_db?schema=public
     depends_on:
       postgres: { condition: service_healthy }
-    restart: "no"
+    restart: 'no'
 
   product-service:
     image: ecommerce-observability/product-service:${IMAGE_TAG:-dev}
@@ -235,7 +239,7 @@ services:
 
   nginx:
     image: nginx:1.27-alpine
-    ports: ["80:80"]
+    ports: ['80:80']
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on: [frontend, api-gateway, realtime-service]
@@ -245,8 +249,17 @@ services:
     image: prom/prometheus:v2.55.1
     volumes:
       - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
-    ports: ["127.0.0.1:9090:9090"]
-    depends_on: [api-gateway, product-service, order-service, payment-service, inventory-service, notification-service, realtime-service]
+    ports: ['127.0.0.1:9090:9090']
+    depends_on:
+      [
+        api-gateway,
+        product-service,
+        order-service,
+        payment-service,
+        inventory-service,
+        notification-service,
+        realtime-service,
+      ]
     restart: unless-stopped
 
   grafana:
@@ -254,24 +267,24 @@ services:
     environment:
       GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:?Set GRAFANA_ADMIN_USER}
       GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set GRAFANA_ADMIN_PASSWORD}
-      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: 'false'
     volumes:
       - grafana_data:/var/lib/grafana
       - ./infrastructure/grafana/provisioning:/etc/grafana/provisioning:ro
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ['127.0.0.1:3000:3000']
     depends_on: [prometheus, loki, jaeger]
     restart: unless-stopped
 
   loki:
     image: grafana/loki:3.3.2
-    command: ["-config.file=/etc/loki/local-config.yaml"]
-    ports: ["127.0.0.1:3100:3100"]
+    command: ['-config.file=/etc/loki/local-config.yaml']
+    ports: ['127.0.0.1:3100:3100']
     volumes: [loki_data:/loki]
     restart: unless-stopped
 
   alloy:
     image: grafana/alloy:v1.5.1
-    command: ["run","/etc/alloy/config.alloy","--storage.path=/var/lib/alloy/data"]
+    command: ['run', '/etc/alloy/config.alloy', '--storage.path=/var/lib/alloy/data']
     volumes:
       - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
@@ -281,7 +294,7 @@ services:
 
   otel-collector:
     image: otel/opentelemetry-collector-contrib:0.120.0
-    command: ["--config=/etc/otelcol-contrib/config.yaml"]
+    command: ['--config=/etc/otelcol-contrib/config.yaml']
     volumes:
       - ./infrastructure/otel/otel-collector.yml:/etc/otelcol-contrib/config.yaml:ro
     depends_on: [jaeger]
@@ -289,9 +302,9 @@ services:
 
   jaeger:
     image: jaegertracing/all-in-one:1.64.0
-    ports: ["127.0.0.1:16686:16686"]
+    ports: ['127.0.0.1:16686:16686']
     environment:
-      COLLECTOR_OTLP_ENABLED: "true"
+      COLLECTOR_OTLP_ENABLED: 'true'
     restart: unless-stopped
 
 volumes:

@@ -1,4 +1,3 @@
-
 # E-commerce Microservices + Production Observability
 
 A Docker Compose learning/reference project using Node.js, Express, Prisma Migrate, PostgreSQL, Redis, RabbitMQ, Socket.IO, Pino, Prometheus, Grafana, Loki, Grafana Alloy, OpenTelemetry, Jaeger, Nginx, and GitHub Actions.
@@ -33,6 +32,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml ps
 ```
 
 Open:
+
 - Store: http://localhost:5173
 - Grafana: http://localhost:3000 (credentials are in `.env`)
 - Prometheus: http://localhost:9090
@@ -64,6 +64,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:5173/api/orders
 ## Database and Prisma migrations
 
 Each service owns a separate PostgreSQL database and its own Prisma schema/migrations:
+
 - `products_db`
 - `orders_db`
 - `payments_db`
@@ -72,13 +73,17 @@ Each service owns a separate PostgreSQL database and its own Prisma schema/migra
 Compose waits for PostgreSQL health, then runs each `prisma migrate deploy` one-shot container. Application containers wait for their migration container to complete successfully.
 
 To create a new migration during development (run from a service directory):
+
 ```bash
 npx prisma migrate dev --name add_some_field
 ```
+
 Commit both `schema.prisma` and the generated `prisma/migrations` directory. Compose/production uses:
+
 ```bash
 npx prisma migrate deploy
 ```
+
 Do not use `prisma db push` for this project.
 
 ## Useful commands
@@ -99,11 +104,13 @@ docker compose down -v   # DELETES local database/queue state
 - Trace IDs are included in Pino log bodies, not Loki labels. Loki labels are low-cardinality (`service_name`, `container`).
 
 Example Loki query:
+
 ```logql
 {service_name="order-service"} | json
 ```
 
 Example PromQL:
+
 ```promql
 sum(rate(http_requests_total[5m])) by (service)
 ```
@@ -126,7 +133,6 @@ Nginx serves the compiled frontend and proxies `/api/` to the API Gateway. It al
 6. Add resource requests/limits, readiness/liveness probes, canary/blue-green rollout, automatic rollback, and protected immutable image promotion.
 
 The current Compose stack is a single-host learning topology. Its outbox relay is designed for one replica per service; do not horizontally scale relays without row leasing/`SKIP LOCKED` claims. The included JWT uses one shared HS256 secret for the demo; production should use an identity provider and key rotation. See the hardening addendum for detailed caveats.
-
 
 ## Docker image and build optimizations
 
@@ -178,7 +184,6 @@ This removes unused build cache and can make the next build slower. It does not 
 
 Run `./scripts/setup-local.sh` to generate local credentials and secret files. Never commit `.env`, files under `secrets/`, production secrets, or `.git` metadata into a project archive.
 
-
 ## Development with hot reload (no rebuild for source edits)
 
 The default `docker-compose.yml` is the production-style setup: compiled frontend served by Nginx and Node.js processes started normally. For local development, use the additional `docker-compose.dev.yml` override.
@@ -191,6 +196,7 @@ docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build -d
 ```
 
 Open:
+
 - Frontend with Vite HMR: http://localhost:5173
 - Grafana: http://localhost:3000
 - Prometheus: http://localhost:9090
@@ -240,7 +246,6 @@ docker compose up --build -d
 
 The development overlay is explicit; it does not change the default production-style Compose behavior.
 
-
 ---
 
 # Security and production-hardening addendum (December 2026)
@@ -288,11 +293,9 @@ This repository is a production-oriented **reference implementation**, not a cer
 
 The included payment adapter uses Stripe PaymentIntents but is not a complete checkout integration: a client-side Stripe Elements/Checkout flow must provide a PaymentMethod ID, and webhook signature handling plus provider reconciliation must be added before live payments. The saga timeout scanner is intentionally conservative starter logic; verify state transitions and compensation races under load. Retry queues and event consumers need integration tests against real RabbitMQ failures. The Compose secret-file mechanism is suitable for local development only; use a managed secret provider in production. This project does not claim compliance with PCI DSS, SOC 2, or any other standard.
 
-
 ### Existing Docker volumes and credential rotation
 
 If you are upgrading an already-initialized PostgreSQL volume from the earlier archive, Docker's init scripts do **not** rerun. When an existing `.env` is detected, `setup-local.sh` preserves its existing admin password and fills missing per-service DB passwords with the previous archive's local defaults (`product_password`, `order_password`, `payment_password`, `inventory_password`) to avoid breaking that volume. This compatibility behavior is for local upgrades only; rotate those passwords deliberately with `ALTER ROLE`/`ALTER USER` before production. If you deleted the old `.env`, the setup script generates new random credentials, which will not match an old volume until you rotate the database roles. Never run `docker compose down -v` against data you need to keep. The additive Prisma migrations are in new migration directories so existing databases can apply them safely.
-
 
 ### Dependency reproducibility
 

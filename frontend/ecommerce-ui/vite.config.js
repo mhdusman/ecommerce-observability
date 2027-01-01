@@ -1,8 +1,8 @@
-import { defineConfig } from "vite";
+import { defineConfig } from 'vite';
 
 export default defineConfig({
   server: {
-    host: "0.0.0.0",
+    host: '0.0.0.0',
     port: 5173,
     strictPort: true,
     watch: {
@@ -11,12 +11,12 @@ export default defineConfig({
       interval: 300,
     },
     proxy: {
-      "/api": {
-        target: "http://api-gateway:3000",
+      '/api': {
+        target: 'http://api-gateway:3000',
         changeOrigin: true,
       },
-      "/socket.io": {
-        target: "http://realtime-service:3000",
+      '/socket.io': {
+        target: 'http://realtime-service:3000',
         changeOrigin: true,
         ws: true,
       },
